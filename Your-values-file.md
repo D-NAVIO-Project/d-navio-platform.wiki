@@ -134,8 +134,8 @@ The deploy is refused if the values file:
 - puts a credential in `env`.
 
 **More examples:**
-[full field reference](https://github.com/D-NAVIO-Project/d-navio-platform/blob/feat/test-producer/helm/dnavio-component/README.md) ·
-[a six-container example (T4.2)](https://github.com/D-NAVIO-Project/d-navio-platform/blob/feat/test-producer/helm/dnavio-component/examples/t42-values.yaml)
+[full field reference](https://github.com/D-NAVIO-Project/d-navio-platform/blob/main/helm/dnavio-component/README.md) ·
+[a six-container example (T4.2)](https://github.com/D-NAVIO-Project/d-navio-platform/blob/main/helm/dnavio-component/examples/t42-values.yaml)
 
 ---
 

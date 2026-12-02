@@ -305,7 +305,7 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
   your code at the platform's addresses.
 
 A complete working example is the platform's own test component:
-[apps/test-producer](https://github.com/D-NAVIO-Project/d-navio-platform/tree/feat/test-producer/apps/test-producer).
+[apps/test-producer](https://github.com/D-NAVIO-Project/d-navio-platform/tree/main/apps/test-producer).
 
 ---
 
