@@ -71,7 +71,8 @@ groups: they show each container's events and logs.
 |---|---|---|
 | The connection times out | Your network blocks outgoing connections | Run the checks in [Check your network](Hosted-at-your-premises#2-check-your-network); ask your network team to allow both addresses |
 | `Connection refused` | Wrong address or port | Compare with the addresses the NTUA team sent you |
-| `certificate verify failed` or `SSL handshake failed` | `ca.crt` is missing, or is the one from the other environment | Point your client at the right `ca.crt`. Never switch verification off. |
+| `certificate verify failed` or `SSL handshake failed`, from the **broker** | `ca.crt` is missing, or is the one from the other environment | Point your client at the right `ca.crt`. Never switch verification off. |
+| The same, from **Keycloak** (`PKIX path building failed` in Java) | **On dev:** your client uses `ca.crt`, but Keycloak has a public certificate there. **On pilot:** your client does not use `ca.crt` for the token address | Follow [`ca.crt` and Keycloak](Hosted-at-your-premises#1-receive-and-store-your-credentials) |
 | It works on dev but not on pilot | Each environment has its own secret, certificate and addresses | Use the pilot set |
 
 ---

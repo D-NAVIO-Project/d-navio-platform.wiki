@@ -34,9 +34,9 @@ agreed with you, never in the onboarding email thread:
 |---|---|
 | **Client id** | The name of your identity, e.g. `svc-xyz` |
 | **Client secret** | The secret that goes with it |
-| **`ca.crt`** | The D-NAVIO certificate. Your client uses it to check that it is really talking to the platform. |
+| **`ca.crt`** | The D-NAVIO certificate. Your client uses it to check that it is really talking to the platform: always for the broker, and on **pilot** also for Keycloak. |
 | **`<broker>`** | The broker address, as `host:port` |
-| **`<keycloak>`** | The Keycloak address, as `https://host:port` |
+| **`<keycloak>`** | The Keycloak address, starting with `https://` |
 
 Keep the client secret where your environment keeps secrets: a vault, a
 Kubernetes Secret, or a protected environment variable on the server. Never
@@ -44,6 +44,10 @@ put it in your repository or your code, and never share it with another team.
 
 The **dev** and **pilot** environments each have their own set. A secret or
 certificate from dev does not work on pilot.
+
+> **`ca.crt` and Keycloak.** On **dev**, Keycloak has a public certificate that
+> every system already trusts, so don't use `ca.crt` for it. On **pilot**, use
+> `ca.crt` for Keycloak too. The broker needs `ca.crt` on both.
 
 ---
 
@@ -62,10 +66,10 @@ nc -zv <broker host> <broker port>
 Keycloak:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" --cacert ca.crt <keycloak>/realms/d-navio/.well-known/openid-configuration
+curl -s -o /dev/null -w "%{http_code}\n" <keycloak>/realms/d-navio/.well-known/openid-configuration
 ```
 
-**Expected:** `200`.
+**Expected:** `200`. On **pilot**, add `--cacert ca.crt` right after `curl`.
 
 If either one times out, ask your network team to allow outgoing connections
 to both addresses. If they are allowed and it still fails, email the NTUA
@@ -78,8 +82,10 @@ team.
 This confirms your client id and secret before you write any code:
 
 ```bash
-curl -s --cacert ca.crt -X POST <keycloak>/realms/d-navio/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=<your client id> -d client_secret=<your client secret>
+curl -s -X POST <keycloak>/realms/d-navio/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=<your client id> -d client_secret=<your client secret>
 ```
+
+On **pilot**, add `--cacert ca.crt` right after `curl`.
 
 **Expected:** a JSON answer that contains an `access_token`:
 
@@ -90,7 +96,7 @@ curl -s --cacert ca.crt -X POST <keycloak>/realms/d-navio/protocol/openid-connec
 | You get | It means |
 |---|---|
 | `invalid_client` or `401` | The client id or secret is wrong. Check for copy mistakes, and that you use the set for the right environment. |
-| A certificate error | `ca.crt` is missing or is the one from the other environment. |
+| Nothing at all, or a certificate error | **On dev:** leave out `--cacert`. **On pilot:** `ca.crt` is missing or is the one from dev. Replace `-s` with `-sS` to see the error. |
 
 ---
 
@@ -102,7 +108,8 @@ curl -s --cacert ca.crt -X POST <keycloak>/realms/d-navio/protocol/openid-connec
 | Security protocol | `SASL_SSL` |
 | SASL mechanism | `OAUTHBEARER` |
 | Token address | `<keycloak>/realms/d-navio/protocol/openid-connect/token` |
-| Trusted certificate | `ca.crt` |
+| Trusted certificate, broker | `ca.crt` |
+| Trusted certificate, token address | dev: none needed · pilot: `ca.crt` |
 
 Your client fetches a token with its client id and secret and renews it
 before it expires (every 5 minutes). The Kafka library does the renewing.
@@ -117,7 +124,8 @@ Read all of these from environment variables, not from the code.
 import os, time, requests
 from confluent_kafka import Producer, Consumer
 
-CA_FILE = os.environ["KAFKA_CA_FILE"]                     # path to ca.crt
+CA_FILE = os.environ["KAFKA_CA_FILE"]                     # path to ca.crt, for the broker
+TOKEN_CA = os.environ.get("KEYCLOAK_CA_FILE", True)       # pilot: path to ca.crt; dev: don't set it
 
 def fetch_token(_config):
     resp = requests.post(
@@ -126,7 +134,7 @@ def fetch_token(_config):
               "client_id": os.environ["KAFKA_CLIENT_ID"],
               "client_secret": os.environ["KAFKA_CLIENT_SECRET"]},
         timeout=10,
-        verify=CA_FILE,
+        verify=TOKEN_CA,
     )
     resp.raise_for_status()
     token = resp.json()
@@ -185,14 +193,23 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 ```
 
+On **pilot**, Java also needs `ca.crt` for the token address, and it looks for it
+only inside `sasl.jaas.config`. Add two settings there, before the `;`:
+
+```yaml
+        clientSecret="${KAFKA_CLIENT_SECRET}"
+        ssl.truststore.type="PEM"
+        ssl.truststore.location="${KAFKA_CA_FILE}";
+```
+
 </details>
 
 ### Go
 
 Use the Go example in
 [Prepare your code, section 2](Prepare-your-code#2-connect-to-kafka-with-a-token)
-and add TLS with `ca.crt` in two places: for the broker connection
-(`kgo.DialTLSConfig`) and for the HTTP client that fetches the token.
+and add TLS with `ca.crt` for the broker connection (`kgo.DialTLSConfig`). On
+**pilot**, use `ca.crt` also in the HTTP client that fetches the token.
 
 > **Never switch off certificate verification**, not even for a test. If the
 > certificate is refused, the fix is to point your client at the right
@@ -252,6 +269,9 @@ Use them in your Deployment:
               value: "<keycloak>/realms/d-navio/protocol/openid-connect/token"
             - name: KAFKA_CA_FILE
               value: /etc/dnavio-ca/ca.crt
+            # Pilot only, for the Python example:
+            # - name: KEYCLOAK_CA_FILE
+            #   value: /etc/dnavio-ca/ca.crt
             - name: KAFKA_CLIENT_ID
               valueFrom:
                 secretKeyRef: { name: dnavio-kafka-credentials, key: client-id }
